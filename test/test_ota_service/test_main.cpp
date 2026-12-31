@@ -1594,6 +1594,57 @@ void test_daily_check_through_the_relay() {
     TEST_ASSERT_FALSE(g.ota.pending());
 }
 
+// ── recovery always ends ─────────────────────────────────────────────────────
+
+// In recovery there is no panel and no IoT: a check out of retries counts a
+// boot, as an install does, and the last one gives the device back
+void test_recovery_check_out_of_retries_reboots() {
+    for (int boot = 1; boot <= OTAService::MAX_BOOTS; boot++) {
+        resetMocks();
+        logger = Logger();
+        MockFS::put("/ota.pending", "check " + std::to_string(boot));
+        Fixture f;
+        f.ota.begin();
+        TEST_ASSERT_TRUE(f.ota.slim());
+        unsigned long t = 1;
+        for (uint8_t i = 0; i < OTAService::MAX_TRIES; i++) {
+            TEST_ASSERT_FALSE(f.wifi.restartPending());
+            MockHTTP::push(403);
+            f.ota.tick(t);
+            t += OTAService::RETRY_MAX_MS;
+        }
+        TEST_ASSERT_TRUE(f.wifi.restartPending());
+        bool last = boot == OTAService::MAX_BOOTS;
+        TEST_ASSERT_EQUAL(last, !LittleFS.exists("/ota.pending"));
+        TEST_ASSERT_EQUAL(last, logHas(logger, "gave up after recovery"));
+        if (!last) TEST_ASSERT_EQUAL_STRING(("check " + std::to_string(boot + 1)).c_str(),
+                                            MockFS::files["/ota.pending"].c_str());
+    }
+}
+
+// Nor does it wait for Wi-Fi for good, with a check or an install to finish
+void test_recovery_without_wifi_ends() {
+    for (const char* pending : {"check 3", "v129 3"}) {
+        resetMocks();
+        logger = Logger();
+        MockFS::put("/ota.pending", pending);
+        WiFi._status = WL_DISCONNECTED;
+        Fixture f;
+        f.ota.begin();
+        f.ota.tick(OTAService::SLIM_WIFI_MS - 1);
+        TEST_ASSERT_FALSE(f.wifi.restartPending());
+        f.ota.tick(OTAService::SLIM_WIFI_MS);
+        TEST_ASSERT_TRUE(f.wifi.restartPending());
+        TEST_ASSERT_FALSE(LittleFS.exists("/ota.pending"));
+    }
+    // Out of recovery, no Wi-Fi restarts nothing here
+    resetMocks();
+    WiFi._status = WL_DISCONNECTED;
+    Fixture g;
+    g.ota.tick(OTAService::SLIM_WIFI_MS);
+    TEST_ASSERT_FALSE(g.wifi.restartPending());
+}
+
 int main() {
     UNITY_BEGIN();
     RUN_TEST(test_parse_tag);
@@ -1705,5 +1756,7 @@ int main() {
     RUN_TEST(test_long_tag_is_truncated);
     RUN_TEST(test_malformed_tag);
     RUN_TEST(test_wants_net_follows_the_schedule);
+    RUN_TEST(test_recovery_check_out_of_retries_reboots);
+    RUN_TEST(test_recovery_without_wifi_ends);
     return UNITY_END();
 }

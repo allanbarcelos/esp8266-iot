@@ -193,7 +193,11 @@ public:
             return;
         }
         if (_wifi.restartPending()) return;
-        if (!_wifi.isConnected()) return;
+        if (!_wifi.isConnected()) {
+            // Recovery has no panel and no IoT: it does not wait for Wi-Fi for good
+            if (_slim && now >= SLIM_WIFI_MS) _recoverHeap();
+            return;
+        }
 
         if (_waitingRetry(now)) return;
 
@@ -275,6 +279,7 @@ public:
     // pauses while the flash is written, stopped for days
     static constexpr unsigned long DOWNLOAD_MS    = 600000UL;   // 10 min
     static constexpr unsigned long READ_TIMEOUT   = 15000UL;    // HTTP response stalled
+    static constexpr unsigned long SLIM_WIFI_MS   = 300000UL;   // recovery without Wi-Fi, per boot
     static constexpr unsigned long RETRY_MS       = 10000UL;
     static constexpr unsigned long RETRY_MAX_MS   = 20000UL;
     static constexpr uint8_t       MAX_TRIES      = 4;
@@ -928,8 +933,10 @@ private:
             _tries = 0;
             _retryDelay = 0;
             _retrying = false;
-            if (install) { // an install is only requested with _available set
-                _persistAndReboot();
+            // In recovery a check gives up like an install, after MAX_BOOTS:
+            // staying would leave the device without panel and IoT
+            if (install || _slim) {
+                _recoverHeap();
                 return;
             }
             _note(Report::Failed, PSTR("OTA failed, will try again later"));
