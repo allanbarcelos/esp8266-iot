@@ -197,7 +197,10 @@ export class Device {
     const id = this.id;
     let head = `${req.method} ${url.pathname}${url.search} HTTP/1.1\r\nHost: ${url.host}\r\n`;
     for (const h of ['Authorization', 'Cookie', 'Content-Type']) {
-      const v = req.headers.get(h);
+      let v = req.headers.get(h);
+      // The panel's own cookie only: Cloudflare Access adds one of about 1 KB,
+      // and the device keeps 200 bytes of a header line
+      if (v && h === 'Cookie') v = v.split('; ').filter((c) => c.startsWith('sid=')).join('; ');
       if (v) head += `${h}: ${v}\r\n`;
     }
     if (body.length) head += `Content-Length: ${body.length}\r\n`;

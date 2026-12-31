@@ -270,6 +270,23 @@ test('a request goes down as an R frame and the answer comes back', async () => 
   assert.equal(await r.text(), '<p>panel</p>');
 });
 
+// Cloudflare Access adds a cookie of about 1 KB; the device keeps 200 bytes of the line
+test('only the panel cookie goes to the device', async () => {
+  const ws = await connect();
+  const sent = async (cookie) => {
+    const res = device.fetch(new Request('https://r.example/', { headers: { Cookie: cookie } }));
+    await flush();
+    const f = dec.decode(ws.sent.at(-1));
+    await answer(ws, 'HTTP/1.1 200 \r\n\r\n');
+    await res;
+    return /Cookie: (.*)\r\n/.exec(f)?.[1];
+  };
+  const sid = 'sid=' + 'a1'.repeat(16);
+  assert.equal(await sent(`CF_Authorization=${'e'.repeat(1000)}; ${sid}; other=1`), sid);
+  assert.equal(await sent(sid), sid);
+  assert.equal(await sent('CF_Authorization=x; my-sid=1'), undefined);
+});
+
 test('requests take turns, ids wrap', async () => {
   const ws = await connect();
   device.id = 65534;
