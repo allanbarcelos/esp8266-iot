@@ -18,10 +18,11 @@
 // and the latest release on GitHub, once an hour and whenever the device
 // asks for it ('V' up, 'V' down: the tag, or "-" if GitHub did not say).
 
-const VERSION = 9;
+const VERSION = 10;
 const WAIT_MS = 8000;        // a request waits this long for the device to (re)connect
 const REPLY_MS = 20000;      // and this long for its answer
 const MAX_BODY = 2048;       // HttpServer::MAX_BODY
+const MAX_FRAME = 8192;     // WsClient::MAX_FRAME: the device drops the connection above it
 const MAX_QUEUE = 16;
 const MAX_HELD = 4;          // of those, from one address: nobody fills the queue alone
 const RATE = 60;             // sign-in and API requests per minute per address
@@ -203,6 +204,7 @@ export class Device {
     const h = enc.encode(head + '\r\n');
     const a = enc.encode(ip).subarray(0, 45);   // the address as text, for the device's log
     const frame = new Uint8Array(8 + a.length + h.length + body.length);
+    if (frame.length > MAX_FRAME) return text(431, 'Too large');
     frame.set([82, id >> 8, id & 255, ...ipBytes(ip), a.length, ...a]);
     frame.set(h, 8 + a.length);
     frame.set(body, 8 + a.length + h.length);

@@ -207,10 +207,10 @@ test('toResponse refuses a broken answer', () => {
 // ── the Worker in front ──────────────────────────────────────────────────────
 
 test('relay connection needs WebSocket, version and secret', async () => {
-  const h = (extra) => ({ headers: { Upgrade: 'websocket', 'X-Relay-Version': '9', Authorization: `Bearer ${SECRET}`, ...extra } });
+  const h = (extra) => ({ headers: { Upgrade: 'websocket', 'X-Relay-Version': '10', Authorization: `Bearer ${SECRET}`, ...extra } });
   const go = (init) => worker.default.fetch(new Request('https://r.example/.relay', init), env);
   assert.equal((await go({})).status, 426);
-  assert.equal((await go(h({ 'X-Relay-Version': '8' }))).status, 426);
+  assert.equal((await go(h({ 'X-Relay-Version': '9' }))).status, 426);
   assert.equal((await go(h({ Authorization: 'Bearer nope' }))).status, 401);
   const noAuth = h();
   delete noAuth.headers.Authorization;
@@ -403,6 +403,27 @@ test('too large, or too many waiting', async () => {
   for (const w of waiting) assert.equal((await w).status, 200);
   assert.equal(device.queued, 0);
   assert.equal(device.held.size, 0);
+});
+
+// The device closes the connection on a frame over 8192 bytes: anyone with
+// the address could keep the remote access down
+test('a request too large for the device stays here', async () => {
+  const ws = await connect();
+  const before = ws.sent.length;
+  const ask = (n) => device.fetch(new Request('https://r.example/?' + 'x'.repeat(n)));
+  assert.equal((await ask(9000)).status, 431);
+  const long = { headers: { Authorization: 'x'.repeat(9000) } };
+  assert.equal((await device.fetch(new Request('https://r.example/', long))).status, 431);
+  assert.equal(ws.sent.length, before);
+  assert.equal(device.calls.size, 0);
+  // 8192 bytes exactly still go: 8 of frame header, the rest of the request
+  const rest = 8 + 'GET /? HTTP/1.1\r\nHost: r.example\r\n\r\n'.length;
+  assert.equal((await ask(8193 - rest)).status, 431);
+  const res = ask(8192 - rest);
+  await flush();
+  assert.equal(ws.sent.at(-1).length, 8192);
+  await answer(ws, 'HTTP/1.1 200 \r\n\r\nok');
+  assert.equal((await res).status, 200);
 });
 
 test('no answer in time', async () => {
