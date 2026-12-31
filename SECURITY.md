@@ -9,7 +9,7 @@ bug this project can have.
 ## Supported versions
 
 Only the latest published release (`vN` tag) receives security fixes. There are no backports.
-Devices with automatic updates enabled install a new release within about an hour.
+Devices with automatic updates enabled look for a new release once a day and install it then.
 
 | Version | Supported |
 | --- | --- |
@@ -98,7 +98,7 @@ you own.
 
 - **Signed updates.** Every release is signed with RSA-2048/SHA-256 in CI. The device checks the
   signature before accepting the image; the public key is built into the firmware and the private
-  key exists only as a GitHub Actions secret. The signature covers the image together with its
+  key is never in the repository: CI reads it from a GitHub Actions secret. The signature covers the image together with its
   version tag (`firmware.tagged.bin`: SHA-256 of the image's SHA-256 and the tag), and the device
   checks it against the tag it asked for, so an older release, genuinely signed, cannot be passed
   off as a newer one. Each release also carries `firmware.signed.bin`, signed over the image
@@ -168,7 +168,7 @@ you own.
   address; an IPv6 one is hashed into four bytes). Between the browser and Cloudflare it is HTTPS,
   so the session cookie and the API token never travel in clear. The Worker limits sign-in and API
   paths to 60 requests per minute per address (an IPv6 address counts as its /64), refuses bodies
-  over 2 KB and queues at most 16 requests, 4 from any one address. For `/api/state` with the device offline it keeps the last state and an HMAC-SHA1 of
+  over 2 KB and requests over 8 KB, passes on only the panel's own cookie, and queues at most 16 requests, 4 from any one address. For `/api/state` with the device offline it keeps the last state and an HMAC-SHA1 of
   the API token keyed with the relay secret, never the token itself. The device only deploys over
   a Worker of the same name that already binds the relay's Durable Object; any other is left
   alone.

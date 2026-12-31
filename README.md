@@ -284,14 +284,14 @@ Per actuator:
 - **Pulse**: on for N seconds (1–3600), then off. The **Pulse** button on Home uses the seconds set on the IoT page (0 = the type's: relay 1, pump and valve 10, lock 3, fan 30…). A pulse is never saved as the state to restore, so a lock cannot reopen after a power loss. With the rule, the end of a pulse returns to automatic.
 - **Safety off**: "turn off by itself after N minutes" (0 = never), for pumps, valves and heaters. With the rule, the actuator stays in manual afterwards, or the rule would turn it right back on.
 - **After a power loss**: off, or the last manual command (`/iot.state`). A restart that is not a power loss (the scheduled restart, a watchdog, an update) leaves the actuator as it was, kept in RTC memory: on or off, the mode, the level, and the minutes counted for safety off; a running pulse comes back off.
-- **Schedule**: **IoT → Actuator schedule** (in the menu while an actuator is set up) keeps a list of entries, as many as fit in 1 KB: days of the week, a time and an action (turn on or off, pulse, level, angle, colour, or back to automatic with a rule). Each one runs once, in its minute, as a command from the panel would, and holds until the next command; delete one with its ×. It needs the clock (local time, the time zone of **Settings**); an entry missed for up to 15 minutes (the device restarting, an update holding the loop) runs late, in order; one missed for longer is not run. A clock moved back does not run a minute twice. The list is kept in `/schedule` and goes with **Reconfigure**.
+- **Schedule**: **IoT → Actuator schedule** (in the menu while an actuator is set up) keeps a list of entries, as many as fit in 1 KB: days of the week, a time and an action (turn on or off, pulse, level, angle, colour, or back to automatic with a rule). Each one runs once, in its minute, as a command from the panel would, and holds until the next command; delete one with its ×. It needs the clock (local time, the time zone of **Settings**); after a restart without internet it goes on from the time before the restart, at most a minute ahead, until the clock is set (after a power cut it waits for the clock); an entry missed for up to 15 minutes (the device restarting) runs late, in order; one missed for longer is not run. A clock moved back does not run a minute twice. The list is kept in `/schedule` and goes with **Reconfigure**.
 
 ### Rule (sensor and actuator)
 
 - **Digital sensor**: follow (on while active) or toggle (each activation flips the actuator).
 - **Numeric sensor**: on above or below a limit, with a margin to turn off (hysteresis), so a relay does not chatter.
 - **Proportional level**: a PWM actuator follows the reading linearly between the limit and a high limit.
-- **Time window** (optional): the rule only turns the actuator on between a start and an end, in local time (22:00 to 06:00 wraps past midnight). Outside it, and while the clock is still in 1970, automatic mode keeps the actuator off. A manual command still holds until `auto`. The time zone is set on the **Settings** page, from a list of the official zones (UTC−12 to UTC+14, each with an example place; no automatic daylight saving); the local time shows under **Status**.
+- **Time window** (optional): the rule only turns the actuator on between a start and an end, in local time (22:00 to 06:00 wraps past midnight). Outside it, and while the time is not known (a power cut without internet), automatic mode keeps the actuator off. A manual command still holds until `auto`. The time zone is set on the **Settings** page, from a list of the official zones (UTC−12 to UTC+14, each with an example place; no automatic daylight saving); the local time shows under **Status**.
 
 The form writes the rule back as a sentence ("Turns the fan on when the value goes above 28 °C and off when it drops below 26 °C") before you save.
 
@@ -463,7 +463,7 @@ GitHub Releases ──(vN)──► ESP8266
 - The gzip is padded (FNAME field) to a multiple of 4 bytes: the core `Updater` hashes in 4-byte reads and silently fails on a tail of another size.
 - PlatformIO embeds `public.key` before compilation (`pre:tools/embed_pubkey.py`), the same way arduino-cli does in CI. The link fails if the ELF lacks the verifier and that key.
 - The linker script `ld/eagle.flash.1m64.ota.ld` shortens IROM by **400 KB**. That hole sits against the filesystem and the sketch can never occupy it; a firmware that grows past the cap fails at link time. `package_ota.py` also rejects a gzip/signature larger than the reserve.
-- The download is aborted if Wi-Fi drops, a flash write fails, or no data arrives for 60 s. GitHub TLS uses a 16 KB buffer. DNS, ntfy, the ntfy command stream, the remote access relay and MQTT pause while OTA checks or downloads. If the heap cannot fit the session, the panel says so (with the free heap and the largest block), the device writes `/ota.pending` and reboots into recovery (IoT off) to finish OTA; what that check found is shown on the panel after the next boot (`/ota.result`). With the remote access relay up, **Check now** asks the relay's Worker, which reads the latest release on GitHub, so it needs no TLS session on the device (relay protocol 7); with no answer in 15 s the device checks on its own. A version rejected by `Update.end()` is remembered in `/ota.rejected` and only a manual install downloads it again.
+- The download is aborted if Wi-Fi drops, a flash write fails, or no data arrives for 60 s. GitHub TLS uses a 16 KB buffer. DNS, ntfy, the ntfy command stream, the remote access relay and MQTT pause while OTA checks or downloads; the sensor, the rule, the schedule, a pulse and safety off go on, except for the seconds a TLS handshake holds the loop. If the heap cannot fit the session, the panel says so (with the free heap and the largest block), the device writes `/ota.pending` and reboots into recovery (panel and IoT off) to finish OTA; recovery gives up after 3 boots, each one ending when its retries run out (under a minute) or after 5 minutes without Wi-Fi, and the device restarts whole; what that check found is shown on the panel after the next boot (`/ota.result`). With the remote access relay up, **Check now** asks the relay's Worker, which reads the latest release on GitHub, so it needs no TLS session on the device (relay protocol 7); with no answer in 15 s the device checks on its own. A version rejected by `Update.end()` is remembered in `/ota.rejected` and only a manual install downloads it again.
 
 ### Signing key
 
@@ -486,10 +486,10 @@ The 1 MB flash holds the firmware, a **400 KB OTA reserve** (the next firmware, 
 
 | Item | Size |
 | --- | --- |
-| Firmware | 498,976 of 500,000 bytes (1,024 to spare) |
+| Firmware | 499,552 of 500,000 bytes (448 to spare) in CI's build; 499,936 (64 to spare) in PlatformIO's |
 | Panel text, 4 languages | 337 texts (the pin drawing included), 45 KB as text, 16 KB in flash |
-| Relay Worker | 7.8 KB of script, 4.2 KB in flash (byte-pair encoded) |
-| Signed OTA package | ~368 KB of 400 KB (about 32 KB free) |
+| Relay Worker | 9.2 KB of script, 5.3 KB in flash (byte-pair encoded) |
+| Signed OTA package | ~363 KB of 400 KB (about 37 KB free) |
 | Embedded images | 1.1 KB pinout (gzipped SVG); the ESP-01 photo is only in this README |
 | Configuration filesystem | 64 KB, unchanged |
 
@@ -504,7 +504,7 @@ Kept small on purpose: page text in flash (`PSTR`) as 3-byte markers, with the t
 | Wi-Fi lost          | Checked every 15 s and reconnected; 5 consecutive failures → reboot        |
 | No internet         | Lookups fail, are logged and retry; panel, API, sensor, actuator and rule keep working. Reboot is reserved for lost Wi-Fi association and the automatic restart. |
 | Critical memory     | Heap < 15 KB or fragmentation > 50 % on 3 consecutive checks (10 s) → reboot |
-| Automatic restart   | On the days and at the time set in **Settings** (every day at 00:00 local by default; no day, never); every 24 h of uptime until the clock is set; skipped during OTA |
+| Automatic restart   | On the days and at the time set in **Settings** (every day at 00:00 local by default; no day, never); every 24 h of uptime until the clock is set; after the update check when both are due, and skipped during OTA |
 | Configuration mode  | No watchdog takes the AP down while it is active                           |
 
 The panel's own defences: sign-in with a salted PBKDF2 password and an authenticator code, attempts that wait longer each time (the address of the last sign-in counts apart), a session cookie that is HttpOnly and SameSite=Strict and, at home (plain HTTP), counts only from the address that signed in, a form token per session, the Host check against DNS rebinding, and on every page `Content-Security-Policy: default-src 'self' 'unsafe-inline'; img-src 'self' blob:` (nothing loads or goes anywhere but the device) with `X-Frame-Options: DENY`. Remote access adds HTTPS only, HSTS and a per-address limit at the Worker ([REMOTE-ACCESS.md](docs/REMOTE-ACCESS.md)).

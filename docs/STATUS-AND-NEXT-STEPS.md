@@ -1,6 +1,6 @@
 # Firmware status and next steps
 
-Status on 2026-11-03, after a review round (`6fa9516` onwards, below); before it, the remote access round (`f9af9be` to `ca395c5`). What went in, and in which commit, is in [IMPLEMENTATION.md](IMPLEMENTATION.md).
+Status on 2026-12-31, after a second review round (below); before it, the review round of 2026-11-03 (`f86051f` to `5df597d`) and the remote access round (`f9af9be` to `ca395c5`). What went in, and in which commit, is in [IMPLEMENTATION.md](IMPLEMENTATION.md).
 
 ## Where we are
 
@@ -8,13 +8,28 @@ A 1 MB ESP-01 that keeps the Cloudflare DNS pointing at home, reads a sensor and
 
 | | |
 | --- | --- |
-| Firmware | 499,968 of 500,000 bytes (32 to spare; PlatformIO build) |
-| Signed OTA package | ~354 KB of 400 KB |
+| Firmware | 499,936 of 500,000 bytes (64 to spare) in PlatformIO's build; 499,552 (448 to spare) in CI's |
+| Signed OTA package | ~363 KB of 400 KB |
 | Static RAM | 39,784 bytes |
-| Native tests | 647, with 100 % of lines, functions and branches |
+| Native tests | 655, with 100 % of lines, functions and branches |
 | Panel IoT script tests | 28 on Node, 100 % of lines, functions and branches, on the source and minified |
-| Relay Worker tests | 30 on Node, 100 % of lines, functions and branches, on the source and on the embedded script |
+| Relay Worker tests | 33 on Node, 100 % of lines, functions and branches, on the source and on the embedded script |
 | In CI | no compiler warnings, ASan and UBSan, cppcheck, fuzzing of 9 inputs |
+
+## Second review round (2026-12-31)
+
+A review of the whole project, repeated by independent reviewers, then one commit per fix, each with tests that fail without it. Not tried on a real ESP-01 yet: before the release, see to recovery with GitHub blocked, a Wi-Fi outage with a schedule, and a pulse during an update.
+
+- **Recovery always ends.** A check out of retries, or no Wi-Fi, left the device in recovery, without panel and IoT, for hours or until a power cycle. Each counts as one of the 3 boots now.
+- **The schedule goes on without internet.** A Wi-Fi outage restarts the device, which lost the time and could skip the "off" of a pump. The schedule and the time window go on from the time before the restart, kept in RTC memory.
+- **The IoT runs during a download.** A pulse or safety off could end up to 10 minutes late.
+- **A "toggle" rule survives a restart:** the first reading after the 00:00 restart turned the output off.
+- **The update check goes before a restart at the same time;** it never ran on those days.
+- **Relay Worker (protocol 10).** A request over 8 KB gets 431 instead of making the device drop its connection, which anyone with the address could do; only the panel's cookie goes down (Cloudflare Access adds a long one); a replaced connection fails only its own requests, at once.
+- **CI.** The runner image is pinned: Ubuntu 26.04's cppcheck stopped every release.
+- **Room.** The embedded Worker is minified further, which paid for all of it: 499,968 to 499,936 bytes.
+
+Left for later: with the device gone but its connection not closed yet, `/api/state` answers 504 after 20 s instead of the last state; the waits for an offline device add up for requests in the queue; an ntfy command on its way during a power cut can be lost.
 
 ## Review round (2026-11-03)
 
@@ -103,7 +118,7 @@ Every release of this round ran on a real ESP-01, HTTP/1.0 to the Cloudflare API
 
 ## Decisions worth remembering
 
-- **500,000-byte limit.** A project rule, checked in CI. Every change fits inside it. 24,864 bytes are left after the size round.
+- **500,000-byte limit.** A project rule, checked in CI. Every change fits inside it, in both builds (PlatformIO's comes out about 400 bytes larger than CI's).
 - **The fast P-256 stays.** Dropping it frees about 10 KB, but ECDHE and ECDSA on P-256 (every handshake) would use the slower generic code. Not a trade worth making while other room exists.
 - **The ESP-01 photo is in the README, not in the firmware** (since 2026-10-17): on a dashboard it was decoration, and its kilobyte went back to the budget. The panel keeps the pin drawing, which the setup needs.
 - **Images in formats the browser decodes.** A decoder of our own costs flash; AVIF and SVG cost none.
@@ -132,7 +147,7 @@ address does not redirect (GitHub Pages). Never create a repository named
 
 ## Next steps
 
-In order, with an effort estimate. Items that change the firmware need room first: after the review fixes of 2026-11-03 only a few dozen bytes are left (see below). The PZEM-004T energy meter (about 1 KB with its Home Assistant entities) waits for room.
+In order, with an effort estimate. Items that change the firmware need room first: after the review fixes of 2026-12-31 only a few dozen bytes are left (see below). The PZEM-004T energy meter (about 1 KB with its Home Assistant entities) waits for room.
 
 1. **Make room.** The long help texts of the Cloudflare, remote access and ntfy pages (four languages each) and the Worker's own size are the first candidates. Half a day.
 2. **Act on the loop measurements.** Status now shows the slowest loop and how many passed 200 ms, and the log names the service of each new worst. With field numbers, decide what to shorten (the TLS handshakes are the expected culprits). Half a day.
