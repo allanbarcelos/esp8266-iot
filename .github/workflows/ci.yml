@@ -25,12 +25,14 @@ jobs:
   # Pipeline: plan → check → build → test → release. Each job does one
   # thing; without new firmware, build, test and release are skipped. The
   # web installer has its own workflow (pages.yml).
+  # The runner image is pinned: a new Ubuntu brings another cppcheck and gcc,
+  # and must not stop a release without a commit.
 
   # ── Decide: is there new firmware? which version? publish? ───────────────
   plan:
     # A PR from a branch of this repository already runs on push; only fork PRs run here
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     outputs:
       firmware: ${{ steps.plan.outputs.firmware }}
       tests: ${{ steps.plan.outputs.tests }}
@@ -99,7 +101,7 @@ jobs:
   # ── Repository rules (seconds, always) ────────────────────────────────────
   check:
     needs: plan
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
 
@@ -165,7 +167,7 @@ jobs:
   build:
     needs: [plan, check]
     if: needs.plan.outputs.firmware == 'true'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
 
@@ -234,7 +236,7 @@ jobs:
     if: >-
       !failure() && !cancelled() &&
       (needs.plan.outputs.firmware == 'true' || needs.plan.outputs.tests == 'true')
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
 
@@ -280,7 +282,7 @@ jobs:
   release:
     needs: [plan, build, test]
     if: needs.plan.outputs.release == 'true'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     environment: release
     permissions:
       contents: write
