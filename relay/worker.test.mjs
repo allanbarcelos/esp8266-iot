@@ -14,6 +14,7 @@ class FakeWS {
     this.sent = [];
     this.closed = null;
     this.broken = false;
+    this.readyState = 1;
   }
   send(d) {
     if (this.broken) throw new Error('closed');
@@ -21,6 +22,7 @@ class FakeWS {
   }
   close(code, reason) {
     this.closed = [code, reason];
+    this.readyState = 2;   // closing: the runtime may list it until the other side answers
   }
 }
 globalThis.WebSocketPair = class {
@@ -69,7 +71,7 @@ function makeCtx() {
       this.sockets.push(ws);
     },
     getWebSockets() {
-      return this.sockets.filter((w) => !w.closed);
+      return this.sockets.filter((w) => !w.closed || w.readyState === 2);
     },
     storage: {
       get: async (k) => store.get(k),
@@ -479,7 +481,27 @@ test('a new connection replaces the old one', async () => {
   const b = await connect();
   assert.deepEqual(a.closed, [1000, 'replaced']);
   assert.equal(b.closed, null);
-  assert.deepEqual(ctx.getWebSockets(), [b]);
+  assert.equal(ctx.getWebSockets().length, 2);          // the old one is still closing
+  assert.equal(device.open(), b);
+});
+
+// The device lost its connection without a goodbye and came back: a request
+// that went down the old one fails at once, and the queue goes on
+test('a request on a replaced connection does not hold the queue', async () => {
+  const a = await connect();
+  const lost = device.fetch(new Request('https://r.example/a'));
+  await flush();
+  assert.equal(a.sent.length, 1);
+  const next = device.fetch(new Request('https://r.example/b'));
+  const b = await connect();
+  assert.equal((await lost).status, 502);
+  await flush();
+  assert.equal(b.sent.length, 1);
+  // The old one's close and error events arrive late: not this request's
+  device.webSocketClose(a, 1006, '', false);
+  device.webSocketError(a, new Error('x'));
+  await answer(b, 'HTTP/1.1 200 \r\n\r\nok');
+  assert.equal(await (await next).text(), 'ok');
 });
 
 // ── hello, state and ntfy ────────────────────────────────────────────────────

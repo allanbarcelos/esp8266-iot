@@ -172,7 +172,10 @@ export class Device {
   // The device connects: a newer connection replaces an older one. It is
   // told the public address it comes from (no address check of its own).
   accept(req) {
-    for (const old of this.ctx.getWebSockets()) old.close(1000, 'replaced');
+    for (const old of this.ctx.getWebSockets()) {
+      old.close(1000, 'replaced');
+      this.webSocketClose(old);   // now: its own close event may take a minute
+    }
     const pair = new WebSocketPair();
     this.ctx.acceptWebSocket(pair[1]);
     const ip = req.headers.get('CF-Connecting-IP');
@@ -181,8 +184,13 @@ export class Device {
     return new Response(null, { status: 101, webSocket: pair[0] });
   }
 
+  // The device's open connection: one being closed may still be listed
+  open() {
+    return this.ctx.getWebSockets().find((w) => w.readyState === 1);
+  }
+
   socket() {
-    const [ws] = this.ctx.getWebSockets();
+    const ws = this.open();
     if (ws) return Promise.resolve(ws);
     return new Promise((resolve) => {
       this.waiters.push(resolve);
@@ -219,7 +227,7 @@ export class Device {
         resolve(res);
       };
       const timer = setTimeout(() => done(text(504, 'The device did not answer')), REPLY_MS);
-      this.calls.set(id, { parts, done });
+      this.calls.set(id, { ws, parts, done });
       try {
         ws.send(frame);
       } catch {
@@ -303,18 +311,19 @@ export class Device {
     await this.ctx.storage.setAlarm(Date.now() + 1000);
   }
 
-  webSocketClose() {
-    for (const call of [...this.calls.values()]) call.done(gone());
+  // Only what went down that connection: the device may be back on another
+  webSocketClose(ws) {
+    for (const call of [...this.calls.values()]) if (call.ws === ws) call.done(gone());
   }
 
-  webSocketError() {
-    this.webSocketClose();
+  webSocketError(ws) {
+    this.webSocketClose(ws);
   }
 
   // While the device is connected: the latest release once an hour, the
   // ntfy commands every poll seconds
   async alarm() {
-    const [ws] = this.ctx.getWebSockets();
+    const ws = this.open();
     const h = await this.ctx.storage.get('hello');
     if (!ws || !h) return;
     const now = Date.now();
