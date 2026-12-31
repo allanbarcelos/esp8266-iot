@@ -497,6 +497,26 @@ void test_tick_open_stream_goes_on() {
     TEST_ASSERT_EQUAL_STRING("connected", app.ntfy.commandStatus());
 }
 
+// A pulse and "safety off" end on time while an update downloads
+void test_tick_runs_the_iot_during_a_download() {
+    MockFS::put("/config.json", R"({"v":2,"ssid":"Home","pass":"12345678","webpss":"strong-pass",
+        "ota_auto":false,"actuator":"pump","actuator_pin":0})");
+    App app;
+    app.begin();
+    MockHTTP::push(200, R"({"tag_name":"v999"})");
+    MockHTTP::push(200, std::string(512, 'X'), 4096);
+    app.ota.requestCheck();
+    app.tick();
+    app.ota.requestInstall();
+    app.tick();
+    TEST_ASSERT_TRUE(app.ota.inProgress());
+    app.iot.command("pulse 5", millis());
+    advanceMillis(5000);
+    app.tick();
+    TEST_ASSERT_TRUE(app.ota.inProgress());                 // still downloading
+    TEST_ASSERT_FALSE(app.iot.actuatorOn());
+}
+
 int main() {
     UNITY_BEGIN();
     RUN_TEST(test_begin_starts_services);
@@ -520,5 +540,6 @@ int main() {
     RUN_TEST(test_tick_restarts_at_the_time_set);
     RUN_TEST(test_tick_relay_waits_and_slow_loops_are_logged);
     RUN_TEST(test_tick_open_stream_goes_on);
+    RUN_TEST(test_tick_runs_the_iot_during_a_download);
     return UNITY_END();
 }

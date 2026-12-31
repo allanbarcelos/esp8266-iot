@@ -165,7 +165,7 @@ public:
         net.at(NetArbiter::OTA);
         if (who != NetArbiter::OTA || go) ota.tick(now);
         net.at(NetArbiter::IOT);
-        if (!slim && !ota.inProgress()) {
+        if (!slim) {   // during a download too: a pulse and "safety off" end on time
             iot.tick(now);
             power.tick(now);
         }

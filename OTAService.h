@@ -275,8 +275,8 @@ public:
     static constexpr char T_RECOVERED[] PROGMEM = "OTA: recovery done, restoring the panel";
     static constexpr unsigned long STALL_TIMEOUT  = 60000UL;    // no data for 60 s
     // The whole download (~370 KB; a minute at home): a byte trickling in
-    // every 59 s from someone on the path must not keep the IoT loop, which
-    // pauses while the flash is written, stopped for days
+    // every 59 s from someone on the path must not keep the network, and
+    // everything that needs it, held for days
     static constexpr unsigned long DOWNLOAD_MS    = 600000UL;   // 10 min
     static constexpr unsigned long READ_TIMEOUT   = 15000UL;    // HTTP response stalled
     static constexpr unsigned long SLIM_WIFI_MS   = 300000UL;   // recovery without Wi-Fi, per boot
