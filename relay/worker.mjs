@@ -38,6 +38,9 @@ const dec = new TextDecoder();
 const text = (status, body) =>
   new Response(body, { status, headers: { 'Content-Type': 'text/plain', 'Cache-Control': 'no-store' } });
 
+const gone = () => text(502, 'The device went away');
+const bad = () => text(502, 'Bad answer from the device');
+
 // Equal strings, in time that does not depend on where they differ
 export function same(a, b) {
   let d = a.length ^ b.length;
@@ -76,10 +79,10 @@ export function toResponse(bytes) {
       break;
     }
   }
-  if (end < 0) return text(502, 'Bad answer from the device');
+  if (end < 0) return bad();
   const lines = dec.decode(bytes.subarray(0, end)).split('\r\n');
   const status = Number(lines[0].split(' ')[1]);
-  if (!(status >= 200 && status <= 599)) return text(502, 'Bad answer from the device');
+  if (!(status >= 200 && status <= 599)) return bad();
   const headers = new Headers();
   for (const line of lines.slice(1)) {
     const c = line.indexOf(':');
@@ -96,7 +99,7 @@ export function toResponse(bytes) {
   try {
     return new Response(bytes.subarray(end + 4), { status, headers, encodeBody: 'manual' });
   } catch {
-    return text(502, 'Bad answer from the device');   // a body on a 204 or 304
+    return bad();   // a body on a 204 or 304
   }
 }
 
@@ -215,7 +218,7 @@ export class Device {
       try {
         ws.send(frame);
       } catch {
-        done(text(502, 'The device went away'));
+        done(gone());
       }
     });
   }
@@ -296,7 +299,7 @@ export class Device {
   }
 
   webSocketClose() {
-    for (const call of [...this.calls.values()]) call.done(text(502, 'The device went away'));
+    for (const call of [...this.calls.values()]) call.done(gone());
   }
 
   webSocketError() {

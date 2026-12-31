@@ -35,6 +35,24 @@ CODES = list(range(0x7F, 0x100)) + [b for b in range(0x20) if b != 0x0A]
 MAX_DEPTH = 20   # the device's expansion stack holds MAX_DEPTH + 1 bytes
 
 
+# What the script holds that must stay as it is: text, templates and regular
+# expressions (after one of ( , = : [ ! & | ? or a space, where no division starts)
+LITERAL = re.compile(r"""'(?:[^'\\\n]|\\.)*'|"(?:[^"\\\n]|\\.)*"|`(?:[^`\\]|\\.)*`"""
+                     r"""|(?<=[(,=:\[!&|?])/(?:[^/\\\n\[]|\\.|\[(?:[^\]\\\n]|\\.)*\])+/\w*""")
+
+
+def squeeze(code):
+    """No space next to punctuation, no line end after { ; , ( or before a
+    closing bracket, no ; before }. A line end after } stays: the next
+    statement may need it. '+ +' and '- -' do not occur (checked)."""
+    if re.search(r"[+-] [+-]", code):
+        sys.exit("ERROR: relay/worker.mjs has a '+ +' or '- -' the minifier would join")
+    code = re.sub(r" ?([{}()\[\];,:?=<>|&^%*+!-]) ?", r"\1", code)
+    code = re.sub(r"(?<=[{;,(\[])\n|\n(?=[)\]}.])", "", code)
+    code = re.sub(r"(?<==>)\n", "", code)
+    return re.sub(r"[;,]+(?=})|,(?=[)\]])", "", code)
+
+
 def minify(src):
     out = []
     for line in src.replace("\r\n", "\n").split("\n"):
@@ -46,6 +64,13 @@ def minify(src):
         t = re.sub(r"\s+//[^'\"`]*$", "", t)
         out.append(t)
     text = "\n".join(out) + "\n"
+    # The literals wait aside, each as one \x01 (the space next to one goes too)
+    kept = []
+    text = re.sub(r"(?<=[=(,:?&|+]) (?=/)", "", text)   # "= /re/": the regular expression right after
+    text = LITERAL.sub(lambda m: kept.append(m.group(0)) or "\x01", text)
+    text = squeeze(text)
+    rest = iter(kept)
+    text = re.sub("\x01", lambda _: next(rest), text)
     bad = sorted({c for c in text if ord(c) > 126 or (ord(c) < 32 and c != "\n")})
     if bad:
         sys.exit(f"ERROR: relay/worker.mjs must be plain ASCII once minified: {bad!r}")
