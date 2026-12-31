@@ -197,9 +197,10 @@ public:
 
     // Minute of the day in local time; false without a clock or with it in 1970
     bool localMinute(uint16_t& m) const {
-        if (!_clock || !_clock->synced()) return false;
+        uint32_t utc = _utc();
+        if (!utc) return false;
         // 32 bits (good until 2106): a 64-bit division would cost flash
-        long t = (long)((uint32_t)_clock->now() % 86400UL) + (long)_cfg.tz * 60;
+        long t = (long)(utc % 86400UL) + (long)_cfg.tz * 60;
         m = (uint16_t)(((t % 86400) + 86400) % 86400 / 60);
         return true;
     }
@@ -392,6 +393,7 @@ private:
     bool    _haveRule;      // the rule has decided at least once
     bool    _open;          // inside the time window (last tick)
     uint32_t _schedAt = 0;  // the local minute (since 1970) the schedule last ran
+    uint32_t _utcBase = 0;  // Unix time at boot, from before a restart (0 = not known)
     bool    _ruleOn;
     uint8_t _ruleLevel;
     uint8_t _level;
@@ -561,6 +563,7 @@ private:
         st.rgb = k.rgb;
         _apply(st);
         _schedAt = k.schedAt;
+        if (_schedAt && _clock) _utcBase = (_schedAt + 1 - _cfg.tz) * 60 - (uint32_t)_clock->now();
         _onSince = now - k.onMs;
         return true;
     }
@@ -862,14 +865,27 @@ private:
         return true;
     }
 
+    // Unix time for the schedule and the time window (0 = not known): the
+    // clock or, until SNTP answers after a restart, the last minute from
+    // before it, from RTC memory. Up to a minute ahead. Without it, a Wi-Fi
+    // outage (which restarts the device) skipped the "off" of a pump. TLS,
+    // the authenticator and the daily jobs take only the real clock.
+    uint32_t _utc() const {
+        if (!_clock) return 0;
+        uint32_t t = (uint32_t)_clock->now();
+        if (_clock->synced()) return t;
+        return _utcBase ? _utcBase + t : 0;
+    }
+
     // Once per local minute, with the clock set: the entries of that minute
     // and day run as commands. Minutes missed since the last one (the loop
     // held up, a restart: _schedAt survives it) run late, in order, up to
     // SCHEDULE_LATE; a clock moved back a little waits for the last minute
     // again instead of running it twice.
     void _schedule(unsigned long now) {
-        if (!_clock || !_clock->synced()) return;
-        uint32_t m = ((uint32_t)_clock->now() + (int32_t)_cfg.tz * 60) / 60;
+        uint32_t utc = _utc();
+        if (!utc) return;
+        uint32_t m = (utc + (int32_t)_cfg.tz * 60) / 60;
         if (m == _schedAt || (m < _schedAt && _schedAt - m <= SCHEDULE_LATE)) return;
         uint32_t t = m - _schedAt - 1 < SCHEDULE_LATE ? _schedAt + 1 : m;
         _schedAt = m;

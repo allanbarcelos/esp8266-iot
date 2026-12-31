@@ -2013,6 +2013,65 @@ void test_state_at_the_text_limit() {
     TEST_ASSERT_FALSE(cut.on);
 }
 
+// A Wi-Fi outage restarts the device, and SNTP does not answer: the schedule
+// and the time window go on from the last minute before the restart
+void test_schedule_goes_on_after_a_restart_without_internet() {
+    actuator("pump", 0);
+    cfg.tz = -180;
+    cfg.iot.window = true;
+    cfg.iot.winStart = 6 * 60;
+    cfg.iot.winEnd = 7 * 60;
+    MockFS::put("/schedule", "127 420 off\n");            // 07:00 local, 10:00 UTC
+    Clock clock{fakeClock};
+    IoTService a{cfg, logger, &clock};
+    a.begin();
+    at(9, 30);
+    a.command("on", 1000);
+    a.tick(1000);
+
+    ESP._rst.reason = REASON_SOFT_RESTART;
+    clockNow = 3;                                          // 1970: seconds since boot
+    IoTService b{cfg, logger, &clock};
+    b.begin();
+    b.tick(3000);
+    TEST_ASSERT_TRUE(b.actuatorOn());
+    TEST_ASSERT_EQUAL(0, (long)b.unixTime());              // sign-in and TLS: the real clock only
+    uint16_t m = 0;
+    TEST_ASSERT_TRUE(b.localMinute(m));
+    TEST_ASSERT_EQUAL(6 * 60 + 31, m);                     // up to a minute ahead
+    TEST_ASSERT_TRUE(b.inHours());
+    clockNow = 3 + 28 * 60;
+    b.tick(1683000);
+    TEST_ASSERT_TRUE(b.actuatorOn());
+    clockNow = 3 + 29 * 60;                                // 07:00: off, with no internet
+    b.tick(1743000);
+    TEST_ASSERT_FALSE(b.actuatorOn());
+    TEST_ASSERT_FALSE(b.inHours());
+
+    b.command("on", 1744000);                              // SNTP answers, a minute behind:
+    at(9, 59);
+    b.tick(1745000);
+    at(10, 0);
+    b.tick(1805000);
+    TEST_ASSERT_TRUE(b.actuatorOn());                      // 07:00 does not run twice
+
+    // Never had the time, or no clock at all: nothing to go on from
+    ESP.reset();
+    clockNow = 5;
+    IoTService c{cfg, logger, &clock};
+    c.begin();
+    c.tick(IoTService::KEEP_MS);
+    ESP._rst.reason = REASON_SOFT_RESTART;
+    IoTService d{cfg, logger, &clock};
+    d.begin();
+    TEST_ASSERT_FALSE(d.localMinute(m));
+    at(9, 30);
+    d.tick(IoTService::KEEP_MS);
+    IoTService e{cfg, logger};
+    e.begin();
+    TEST_ASSERT_FALSE(e.localMinute(m));
+}
+
 int main() {
     UNITY_BEGIN();
     RUN_TEST(test_catalog_by_identifier);
@@ -2062,5 +2121,6 @@ int main() {
     RUN_TEST(test_urgent_stays_until_sent);
     RUN_TEST(test_state_file_with_wrong_types);
     RUN_TEST(test_state_at_the_text_limit);
+    RUN_TEST(test_schedule_goes_on_after_a_restart_without_internet);
     return UNITY_END();
 }
