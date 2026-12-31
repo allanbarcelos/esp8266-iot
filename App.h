@@ -106,7 +106,6 @@ public:
         net.at(NetArbiter::WIFI);
         wifi.tick(now);
         uint32_t utc = iot.unixTime();
-        if (_restartDaily.due(utc, config.tz, config.rst_time, config.rst_days, now)) wifi.dailyRestart();
         wifi.tickRestart(now);
         clock.tick(now);
         logger.tick(now);
@@ -118,6 +117,9 @@ public:
         bool slim = ota.slim();
         if (!slim) cfsetup.redeploy(now);   // after an update with another relay protocol
         if (_otaDaily.due(utc, config.tz, config.ota_time, Daily::EVERY_DAY, now)) ota.dailyCheck(now, relay.up());
+        // After it: at the same time, the check (and its install) goes first
+        if ((!ota.busy() || !wifi.isConnected()) &&
+            _restartDaily.due(utc, config.tz, config.rst_time, config.rst_days, now)) wifi.dailyRestart();
         if (ota.wantsNet(now)) net.want(NetArbiter::OTA);
         // With the relay up its Worker brings the public IP and the latest
         // release and sends the ntfy posts: no TLS session of their own, so

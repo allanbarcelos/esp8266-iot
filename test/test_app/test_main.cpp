@@ -517,6 +517,36 @@ void test_tick_runs_the_iot_during_a_download() {
     TEST_ASSERT_FALSE(app.iot.actuatorOn());
 }
 
+// The update check and the restart at the same time: the check first, then
+// the restart. Without Wi-Fi the check cannot run and does not hold it.
+void test_tick_checks_before_the_restart() {
+    for (bool online : {true, false}) {
+        resetMocks();
+        MockFS::put("/config.json", R"({"ssid":"Home","pass":"12345678","webpss":"strong-pass"})");
+        App app;
+        app.begin();
+        app.config.ota_time = app.config.rst_time = (uint16_t)(time(nullptr) % 86400 / 60);
+        app.config.rst_days = Daily::EVERY_DAY;
+        MockHTTP::keepOpen = true;                          // GitHub takes its time
+        MockHTTP::rawAny = true;
+        if (!online) WiFi._status = WL_DISCONNECTED;
+        setMillis(3600000UL);
+        app.tick();
+        TEST_ASSERT_TRUE(app.ota.busy());
+        TEST_ASSERT_EQUAL(!online, app.wifi.restartPending());
+        if (!online) continue;
+        MockHTTP::reset();
+        MockHTTP::push(200, R"({"tag_name":"dev"})");
+        for (int i = 1; i <= 8 && !app.wifi.restartPending(); i++) {
+            setMillis(3600000UL + i * 20000UL);
+            app.tick();
+        }
+        TEST_ASSERT_FALSE(app.ota.busy());
+        TEST_ASSERT_TRUE(app.wifi.restartPending());
+        TEST_ASSERT_TRUE(logHas(app.logger, "Daily restart scheduled"));
+    }
+}
+
 int main() {
     UNITY_BEGIN();
     RUN_TEST(test_begin_starts_services);
@@ -541,5 +571,6 @@ int main() {
     RUN_TEST(test_tick_relay_waits_and_slow_loops_are_logged);
     RUN_TEST(test_tick_open_stream_goes_on);
     RUN_TEST(test_tick_runs_the_iot_during_a_download);
+    RUN_TEST(test_tick_checks_before_the_restart);
     return UNITY_END();
 }
