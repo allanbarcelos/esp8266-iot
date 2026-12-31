@@ -565,6 +565,13 @@ private:
         _schedAt = k.schedAt;
         if (_schedAt && _clock) _utcBase = (_schedAt + 1 - _cfg.tz) * 60 - (uint32_t)_clock->now();
         _onSince = now - k.onMs;
+        // The rule goes on from what it had decided: a "toggle" rule only
+        // decides at the next activation, and would turn the output off
+        if (!_manual) {
+            _ruleOn = _on;
+            _ruleLevel = _level;
+            _haveRule = true;
+        }
         return true;
     }
 

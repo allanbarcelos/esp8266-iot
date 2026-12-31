@@ -2072,6 +2072,38 @@ void test_schedule_goes_on_after_a_restart_without_internet() {
     TEST_ASSERT_FALSE(e.localMinute(m));
 }
 
+// A restart keeps what a "toggle" rule had decided: only the next activation
+// changes it, not the first reading after the boot
+void test_restart_keeps_the_toggle_rule() {
+    sensor("pir", 2);
+    actuator("relay", 0);
+    cfg.iot.toggle = true;
+    IoTService a{cfg, logger};
+    a.begin();
+    level(a, 2, LOW, 0);
+    level(a, 2, HIGH, 1000);                               // activated: on
+    TEST_ASSERT_TRUE(a.actuatorOn());
+    level(a, 2, LOW, 2000);
+    a.tick(2000 + IoTService::KEEP_MS);
+
+    ESP._rst.reason = REASON_SOFT_RESTART;
+    IoTService b{cfg, logger};
+    b.begin();
+    level(b, 2, LOW, 0);
+    TEST_ASSERT_TRUE(b.actuatorOn());
+    TEST_ASSERT_FALSE(b.manual());
+    level(b, 2, HIGH, 1000);                               // the next activation: off
+    TEST_ASSERT_FALSE(b.actuatorOn());
+
+    b.command("on", 2000);                                 // manual stays manual
+    b.tick(2000 + IoTService::KEEP_MS);
+    IoTService c{cfg, logger};
+    c.begin();
+    level(c, 2, LOW, 0);
+    TEST_ASSERT_TRUE(c.actuatorOn());
+    TEST_ASSERT_TRUE(c.manual());
+}
+
 int main() {
     UNITY_BEGIN();
     RUN_TEST(test_catalog_by_identifier);
@@ -2122,5 +2154,6 @@ int main() {
     RUN_TEST(test_state_file_with_wrong_types);
     RUN_TEST(test_state_at_the_text_limit);
     RUN_TEST(test_schedule_goes_on_after_a_restart_without_internet);
+    RUN_TEST(test_restart_keeps_the_toggle_rule);
     return UNITY_END();
 }
