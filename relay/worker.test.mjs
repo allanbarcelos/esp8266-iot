@@ -209,7 +209,7 @@ test('toResponse refuses a broken answer', () => {
 // ── the Worker in front ──────────────────────────────────────────────────────
 
 test('relay connection needs WebSocket, version and secret', async () => {
-  const h = (extra) => ({ headers: { Upgrade: 'websocket', 'X-Relay-Version': '10', Authorization: `Bearer ${SECRET}`, ...extra } });
+  const h = (extra) => ({ headers: { Upgrade: 'websocket', 'X-Relay-Version': '11', Authorization: `Bearer ${SECRET}`, ...extra } });
   const go = (init) => worker.default.fetch(new Request('https://r.example/.relay', init), env);
   assert.equal((await go({})).status, 426);
   assert.equal((await go(h({ 'X-Relay-Version': '9' }))).status, 426);
@@ -603,7 +603,7 @@ test('alarm stops without the device or its hello; without a topic, only the rel
   assert.equal(ctx.alarm, null);
   ctx.store.set('hello', {});
   await device.alarm();                       // no topic: the release, then in an hour
-  assert.deepEqual(urls, ['https://api.github.com/repositories/1082797601/releases/latest']);
+  assert.deepEqual(urls, ['https://api.github.com/repositories/1520591471/releases/latest']);
   assert.equal(ctx.alarm, 1_700_003_600_000);
 });
 

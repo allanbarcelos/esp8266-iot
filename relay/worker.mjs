@@ -18,7 +18,7 @@
 // and the latest release on GitHub, once an hour and whenever the device
 // asks for it ('V' up, 'V' down: the tag, or "-" if GitHub did not say).
 
-const VERSION = 10;
+const VERSION = 11;
 const WAIT_MS = 8000;        // a request waits this long for the device to (re)connect
 const REPLY_MS = 20000;      // and this long for its answer
 const MAX_BODY = 2048;       // HttpServer::MAX_BODY
@@ -30,7 +30,7 @@ const RATE = 60;             // sign-in and API requests per minute per address
 const LIMITED = /^\/(api\/|login$|mfa(\/reset)?$|password\/save$|iot\/clear$)/;
 const POLLS = [2, 5, 10, 30];
 // By the repository's number: it survives a rename (the old name answers 301)
-const RELEASES = 'https://api.github.com/repositories/1082797601/releases/latest';
+const RELEASES = 'https://api.github.com/repositories/1520591471/releases/latest';
 const RELEASE_MS = 3600000;
 
 const enc = new TextEncoder();

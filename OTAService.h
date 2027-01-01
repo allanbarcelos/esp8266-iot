@@ -562,7 +562,7 @@ private:
         // (The download follows redirects: its github.com path may keep
         // the old name.)
         static const char host[] = "api.github.com";
-        static const char path[] = "/repositories/1082797601/releases/latest";
+        static const char path[] = "/repositories/1520591471/releases/latest";
         if (!_prepareTls(host, true)) {
             _note(Report::Failed, T_NO_TLS);
             _log.log(T_NO_TLS_LOG);
