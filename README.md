@@ -2,6 +2,8 @@
 
 [![Installs](https://img.shields.io/endpoint?url=https://esp8266-installs.allan-d68.workers.dev/badge)](https://allanbarcelos.github.io/esp8266-iot/)
 
+**One firmware, every supported module included: connect it, pick it from a list and use it. No recompiling.**
+
 > The original repository was made private for security reasons.
 
 ## 📑 Contents
