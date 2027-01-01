@@ -1,6 +1,6 @@
 # Battery and solar panel
 
-Notes from 2026-10-13. The device can run on a battery and a solar panel without using any GPIO. The charge percentage also fits without taking pins from the sensor and the actuator, but it uses the two pins left over. The firmware reads the MAX17048 since commit `98588a9` (see the README, power section); the INA219 not yet.
+Notes from 2026-10-13. The device can run on a battery and a solar panel without using any GPIO. The charge percentage also fits without taking pins from the sensor and the actuator, but it uses the two pins left over. The firmware reads the MAX17048 since commit `7ffc622` (see the README, power section); the INA219 not yet.
 
 The ESP-01 has only four GPIOs: GPIO0, GPIO2, TX and RX. The sensor takes one, the actuator another. The remaining two are the only place to measure the battery. The chip's analog pin does not reach the connector, so a voltage divider straight on the module does not work.
 

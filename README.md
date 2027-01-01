@@ -2,6 +2,8 @@
 
 [![Installs](https://img.shields.io/endpoint?url=https://esp8266-installs.allan-d68.workers.dev/badge)](https://allanbarcelos.github.io/esp8266-iot/)
 
+> The original repository was made private for security reasons.
+
 ## 📑 Contents
 
 - [About](#-about)

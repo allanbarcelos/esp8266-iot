@@ -1,6 +1,6 @@
 # Firmware status and next steps
 
-Status on 2026-12-31, after a second review round (below); before it, the review round of 2026-11-03 (`f86051f` to `5df597d`) and the remote access round (`f9af9be` to `ca395c5`). What went in, and in which commit, is in [IMPLEMENTATION.md](IMPLEMENTATION.md).
+Status on 2026-12-31, after a second review round (below); before it, the review round of 2026-11-03 (`3448696` to `0839938`) and the remote access round (`0786c91` to `084cdb7`). What went in, and in which commit, is in [IMPLEMENTATION.md](IMPLEMENTATION.md).
 
 ## Where we are
 
@@ -15,6 +15,10 @@ A 1 MB ESP-01 that keeps the Cloudflare DNS pointing at home, reads a sensor and
 | Panel IoT script tests | 28 on Node, 100 % of lines, functions and branches, on the source and minified |
 | Relay Worker tests | 33 on Node, 100 % of lines, functions and branches, on the source and on the embedded script |
 | In CI | no compiler warnings, ASan and UBSan, cppcheck, fuzzing of 9 inputs |
+
+## New repository (2027-01-01)
+
+The project moved to a new repository of the same name. The version check, in the firmware and in the relay Worker, asks by the new number (`1520591471`), and the relay protocol goes to 11, so devices upload the new Worker by themselves. A device on v169 or older asks by the old number: it finds no update and needs one installation over serial (the web installer or `esptool`).
 
 ## Second review round (2026-12-31)
 
@@ -89,21 +93,21 @@ Every release of this round ran on a real ESP-01, HTTP/1.0 to the Cloudflare API
 
 ### Space
 
-- **Lean web server** instead of `ESP8266WebServer`: −12.3 KB (`f173944`). That room went to the time window, the SHT3x, the battery gauge, the device name and the panel in four languages.
-- **No `sscanf`:** a hand parser for the OTA recovery file, −3.2 KB (`bd2cc11`).
+- **Lean web server** instead of `ESP8266WebServer`: −12.3 KB (`bdf2a7e`). That room went to the time window, the SHT3x, the battery gauge, the device name and the panel in four languages.
+- **No `sscanf`:** a hand parser for the OTA recovery file, −3.2 KB (`c5c8470`).
 - **MD5 and the TLS 1.0 PRF out of the link** (`TlsTrim.h`): −1.8 KB. Every suite the device offers is AES-GCM, which exists only in TLS 1.2, and there BearSSL uses neither. The fast P-256 stays: the generic one would free about 10 KB more, but every handshake would get slower.
 - **HMAC-SHA1 from BearSSL** in `Totp.h` instead of its own SHA-1: −736 bytes. The TLS stack keeps both anyway (SHA-1 for certificate chains, HMAC for the TLS 1.2 PRF). The native tests run the old SHA-1 as a stub (`test/stubs/bearssl/bearssl.h`), checked by the RFC vectors.
-- **LittleFS without its debug asserts** (`LFS_NO_ASSERT`, in PlatformIO and CI): −3.4 KB (`32c7779`). Errors still come back as return codes; only the checks for misuse of its API go.
+- **LittleFS without its debug asserts** (`LFS_NO_ASSERT`, in PlatformIO and CI): −3.4 KB (`0d66b4b`). Errors still come back as return codes; only the checks for misuse of its API go.
 
 ### Security
 
-- **Panel sign-in with a mandatory authenticator** (`1d89fda`). HTTP Basic is gone. The panel uses a form, a session cookie (12 h, RAM only) and an RFC 6238 code. Each code works only once, also after a reboot or with the clock pushed back. Without SNTP (setup access point) the browser's time is used. Changing the password or the authenticator asks again for the current password and a code. Signed-in forms carry a CSRF token per session. Details in [SECURITY.md](../SECURITY.md).
+- **Panel sign-in with a mandatory authenticator** (`365a27e`). HTTP Basic is gone. The panel uses a form, a session cookie (12 h, RAM only) and an RFC 6238 code. Each code works only once, also after a reboot or with the clock pushed back. Without SNTP (setup access point) the browser's time is used. Changing the password or the authenticator asks again for the current password and a code. Signed-in forms carry a CSRF token per session. Details in [SECURITY.md](../SECURITY.md).
 
 ### Features
 
-- **Panel in English, Portuguese, Spanish and French**, from one compressed table that the browser decodes (`bd2cc11`).
+- **Panel in English, Portuguese, Spanish and French**, from one compressed table that the browser decodes (`c5c8470`).
 - **Settings page**, time zone and time window, SHT3x, MAX17048 battery gauge, device name and hostname, MQTT TelePeriod: see [IMPLEMENTATION.md](IMPLEMENTATION.md).
-- **ESP-01 photo back** on the panel (`389e60e`): AVIF, 3.2 KB, on its white background (first transparent; on the dark page the board looked loose). An own codec decoded by the browser was tried first (`32c7779`). It beat WebP below 2 KB, but AVIF needs no decoder in the firmware. In the same room it gives a much better picture (SSIM 0.963 against 0.886), so the own codec was removed.
+- **ESP-01 photo back** on the panel (`93361fd`): AVIF, 3.2 KB, on its white background (first transparent; on the dark page the board looked loose). An own codec decoded by the browser was tried first (`0d66b4b`). It beat WebP below 2 KB, but AVIF needs no decoder in the firmware. In the same room it gives a much better picture (SSIM 0.963 against 0.886), so the own codec was removed.
 
 ### Name
 
@@ -133,7 +137,7 @@ Done in two phases, so no device stopped updating. GitHub answers the old
 name with a 301, and the version check takes only HTTP 200.
 
 1. The version check (firmware and relay Worker) asks by the repository's
-   number, `/repositories/1082797601/releases/latest`, which survives any
+   number, `/repositories/1520591471/releases/latest`, which survives any
    rename; released, and every device took it.
 2. The old name went from the download path, the User-Agent, the MQTT
    discovery (`mf`, `o.name`), the sketch (`esp8266-iot.ino`), the panel's
@@ -153,8 +157,8 @@ In order, with an effort estimate. Items that change the firmware need room firs
 2. **Act on the loop measurements.** Status now shows the slowest loop and how many passed 200 ms, and the log names the service of each new worst. With field numbers, decide what to shorten (the TLS handshakes are the expected culprits). Half a day.
 3. **Stable release channel.** Automatic OTA installs only versions marked as stable; the others stay as beta, for whoever wants them. About 1 day; ~0.2 KB.
 4. **End-to-end test in CI.** Bring the Mosquitto and Home Assistant test, manual today, into CI. About 1 day; does not change the firmware.
-5. ~~**Field diagnostics.**~~ Done: Status keeps the last crash, and MQTT publishes heap, Wi-Fi signal and uptime (`d8e20d9`).
-6. **The INA219** ([BATTERY-AND-SOLAR.md](BATTERY-AND-SOLAR.md)). Small. The battery already goes in the API and MQTT state (`6cd2714`).
+5. ~~**Field diagnostics.**~~ Done: Status keeps the last crash, and MQTT publishes heap, Wi-Fi signal and uptime (`116ddc3`).
+6. **The INA219** ([BATTERY-AND-SOLAR.md](BATTERY-AND-SOLAR.md)). Small. The battery already goes in the API and MQTT state (`c0dceb7`).
 7. **Validate GitHub's certificate on OTA.** Today the signature protects the image, but someone in the middle of the connection can block updates. Half a day; ~1.5 KB.
 8. **Smaller pieces:** a physical button, a backup second Wi-Fi, a remote log through ntfy ([PORTING-FROM-TASMOTA.md](PORTING-FROM-TASMOTA.md)).
 
